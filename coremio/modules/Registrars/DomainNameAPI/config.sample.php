@@ -3,7 +3,7 @@
 return [
     'meta'     => [
         'name'    => 'DomainNameAPI',
-        'version' => '4.0.11',
+        'version' => '4.0.12',
         'logo'    => 'logo.png',
     ],
     'settings' => [
