@@ -23,7 +23,7 @@ This module is an integration of 'domainnameapi.com' for WiseCP.
 ## Requirements
 
 - WiseCP version 3 or higher is required.
-- PHP version 7.4 or higher is required.
+- PHP version 5.6 or higher is required.
 
 ## Installation
 
@@ -54,6 +54,7 @@ Place the "coremio" folder from the downloaded folder into the folder where WISE
 
 1. Click on the "Import TLDs" tab to import the domain name extensions.
 2. All the extensions will be imported successfully.
+3. Where the trustee service is mandatory (currently .ru and .su), the imported registration, renewal and transfer prices include the trustee fee, and the module orders the service with every registration and transfer. Prices of TLDs where the service is optional do not change.
 
 ## Importing Domain Names
 
