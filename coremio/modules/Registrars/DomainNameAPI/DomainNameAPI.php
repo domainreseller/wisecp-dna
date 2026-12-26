@@ -274,9 +274,9 @@ class DomainNameAPI {
         if (!is_array($response) || isset($response['result']) || isset($response['error'])) {
             $this->invalidateCache($cacheKey);
 
-            $error = is_array($response) ? (isset($response['error']) ? $response['error'] : null) : null;
+            $error = is_array($response) ? ($response['error'] ?? null) : null;
             if (is_array($error)) {
-                $this->error = trim((isset($error['Message']) ? $error['Message'] : '') . ' : ' . (isset($error['Details']) ? $error['Details'] : ''), ' :');
+                $this->error = trim(($error['Message'] ?? '') . ' : ' . ($error['Details'] ?? ''), ' :');
             } elseif (is_string($error)) {
                 $this->error = $error;
             }
@@ -292,7 +292,7 @@ class DomainNameAPI {
                 continue;
             }
 
-            $tld = isset($lookup[strtolower(ltrim($domain['TLD'], '.'))]) ? $lookup[strtolower(ltrim($domain['TLD'], '.'))] : null;
+            $tld = $lookup[strtolower(ltrim($domain['TLD'], '.'))] ?? null;
 
             if ($tld === null) {
                 continue;
@@ -300,10 +300,10 @@ class DomainNameAPI {
 
             $result[$tld]['status'] = $domain["Status"] == "available" ? "available" : "unavailable";
 
-            if (filter_var(isset($domain["IsFee"]) ? $domain["IsFee"] : false, FILTER_VALIDATE_BOOLEAN)) {
+            if (filter_var($domain["IsFee"] ?? false, FILTER_VALIDATE_BOOLEAN)) {
                 $result[$tld]['premium']       = true;
                 $result[$tld]['premium_price'] = [
-                    'amount'   => number_format((float)(isset($domain["Price"]) ? $domain["Price"] : 0), 2, '.', ''),
+                    'amount'   => number_format((float)($domain["Price"] ?? 0), 2, '.', ''),
                     'currency' => $domain["Currency"] ?: 'USD',
                 ];
             }
@@ -419,7 +419,7 @@ class DomainNameAPI {
         // aktif değildir. Karşılaştırma küçük harfle yazıldığı ("waitingfordocument")
         // ama API "WaitingForDocument" gönderdiği için bu kontrol hiç tetiklenmiyor,
         // müşteriye "tescil edildi" bildirimi gidiyordu.
-        if ($this->isPendingStatus(isset($response["data"]["Status"]) ? $response["data"]["Status"] : '')) {
+        if ($this->isPendingStatus($response["data"]["Status"] ?? '')) {
             $status  = "FAIL";
             $message = $this->lang["error12"];
         }
@@ -450,14 +450,14 @@ class DomainNameAPI {
         // BUG-11017: the core can hand over $domain as false; an empty name makes the gateway
         // answer "The DomainName field is required", so fall back to the other sources first.
         $domain = is_string($domain) ? trim($domain) : '';
-        if ($domain === '' && is_array($params) && is_string(isset($params['domain']) ? $params['domain'] : null)) {
+        if ($domain === '' && is_array($params) && is_string($params['domain'] ?? null)) {
             $domain = trim($params['domain']);
         }
         if ($domain === '' && is_string($sld) && is_string($tld) && $sld !== '' && $tld !== '') {
             $domain = $sld . '.' . ltrim($tld, '.');
         }
         if ($domain === '') {
-            $this->error = isset($this->lang["error2"]) ? $this->lang["error2"] : 'Domain and extension information are not present';
+            $this->error = $this->lang["error2"] ?? 'Domain and extension information are not present';
             return false;
         }
 
@@ -749,7 +749,7 @@ class DomainNameAPI {
      */
     private function dnsDomain()
     {
-        $domain = isset($this->order["options"]["domain"]) ? $this->order["options"]["domain"] : '';
+        $domain = $this->order["options"]["domain"] ?? '';
         return function_exists('idn_to_ascii')
             ? idn_to_ascii($domain, 0, INTL_IDNA_VARIANT_UTS46) ?: $domain
             : $domain;
@@ -1303,12 +1303,12 @@ class DomainNameAPI {
             // Geçici API kararsızlığında geçerli alan adları için de "not found" dönebilir;
             // bunu "transferred" saymak WISECP'in aktif alan adlarını hatalı iptal etmesine yol açar.
             // Gerçek transfer-out yalnızca aşağıdaki Status == "TransferredOut" (API kodu 4) ile tespit edilir.
-            $this->error = isset($OrderDetails["error"]["Details"]) ? $OrderDetails["error"]["Details"] : (isset($OrderDetails["error"]["Message"]) ? $OrderDetails["error"]["Message"] : '');
+            $this->error = $OrderDetails["error"]["Details"] ?? ($OrderDetails["error"]["Message"] ?? '');
             return false;
         }
 
         $endtime       = isset($OrderDetails["data"]["Dates"]["Expiration"]) ? DateManager::format("Y-m-d", $OrderDetails["data"]["Dates"]["Expiration"]) : false;
-        $currentstatus = isset($OrderDetails["data"]["Status"]) ? $OrderDetails["data"]["Status"] : false;
+        $currentstatus = $OrderDetails["data"]["Status"] ?? false;
 
         $return_data = [
             'status' => 'unknown',
@@ -1351,12 +1351,12 @@ class DomainNameAPI {
             // Geçici API kararsızlığında geçerli alan adları için de "not found" dönebilir;
             // bunu "transferred" saymak WISECP'in aktif alan adlarını hatalı iptal etmesine yol açar.
             // Gerçek transfer-out yalnızca aşağıdaki Status == "TransferredOut" (API kodu 4) ile tespit edilir.
-            $this->error = isset($OrderDetails["error"]["Details"]) ? $OrderDetails["error"]["Details"] : (isset($OrderDetails["error"]["Message"]) ? $OrderDetails["error"]["Message"] : '');
+            $this->error = $OrderDetails["error"]["Details"] ?? ($OrderDetails["error"]["Message"] ?? '');
             return false;
         }
 
         $endtime       = isset($OrderDetails["data"]["Dates"]["Expiration"]) ? DateManager::format("Y-m-d", $OrderDetails["data"]["Dates"]["Expiration"]) : false;
-        $currentstatus = isset($OrderDetails["data"]["Status"]) ? $OrderDetails["data"]["Status"] : false;
+        $currentstatus = $OrderDetails["data"]["Status"] ?? false;
 
         $return_data = [
             'status' => 'unknown',
@@ -1422,10 +1422,10 @@ class DomainNameAPI {
 
         $nameservers = isset($data["NameServers"][0]) ? $data["NameServers"] : [];
 
-        $ns1      = isset($nameservers[0]) ? $nameservers[0] : false;
-        $ns2      = isset($nameservers[1]) ? $nameservers[1] : false;
-        $ns3      = isset($nameservers[2]) ? $nameservers[2] : false;
-        $ns4      = isset($nameservers[3]) ? $nameservers[3] : false;
+        $ns1      = $nameservers[0] ?? false;
+        $ns2      = $nameservers[1] ?? false;
+        $ns3      = $nameservers[2] ?? false;
+        $ns4      = $nameservers[3] ?? false;
 
 
          $contacts  =$this->rememberCache(self::CACHE_KEY_CONTACT_PREFIX.$domainCacheKey,function () use ($domain){
@@ -1447,7 +1447,7 @@ class DomainNameAPI {
             foreach ($types as $ct) {
                 $s_k = strtolower($ct);
 
-                $w_data = isset($whois_data[$ct]) ? $whois_data[$ct] : $whois_data["Registrant"];
+                $w_data = $whois_data[$ct] ?? $whois_data["Registrant"];
 
                 if (!$w_data["Address"]["State"])
                     $w_data["Address"]["State"] = 'N/A';
@@ -1465,8 +1465,8 @@ class DomainNameAPI {
                     'Country'          => $w_data["Address"]["Country"],
                     'PhoneCountryCode' => $w_data["Phone"]["Phone"]["CountryCode"],
                     'Phone'            => $w_data["Phone"]["Phone"]["Number"],
-                    'FaxCountryCode'   => isset($w_data["Phone"]["Fax"]["CountryCode"]) ? $w_data["Phone"]["Fax"]["CountryCode"] : "",
-                    'Fax'              => isset($w_data["Phone"]["Fax"]["Number"]) ? $w_data["Phone"]["Fax"]["Number"] : "",
+                    'FaxCountryCode'   => $w_data["Phone"]["Fax"]["CountryCode"] ?? "",
+                    'Fax'              => $w_data["Phone"]["Fax"]["Number"] ?? "",
                 ];
             }
         }
@@ -1519,7 +1519,7 @@ class DomainNameAPI {
             foreach ($response["data"]["Domains"] as $res) {
                 $cdate  = isset($res["Dates"]["Start"]) ? DateManager::format("Y-m-d H:i", $res["Dates"]["Start"]) : '';
                 $edate  = isset($res["Dates"]["Expiration"]) ? DateManager::format("Y-m-d H:i", $res["Dates"]["Expiration"]) : '';
-                $domain = isset($res["DomainName"]) ? $res["DomainName"] : '';
+                $domain = $res["DomainName"] ?? '';
                 if ($domain) {
                     $order_id    = 0;
                     $user_data   = [];
@@ -1609,9 +1609,9 @@ class DomainNameAPI {
             foreach ($response["data"]["Domains"] as $res) {
                 $cdate  = isset($res["Dates"]["Start"]) ? DateManager::format("Y-m-d H:i", $res["Dates"]["Start"]) : '';
                 $edate  = isset($res["Dates"]["Expiration"]) ? DateManager::format("Y-m-d H:i", $res["Dates"]["Expiration"]) : '';
-                $domain = isset($res["DomainName"]) ? $res["DomainName"] : '';
+                $domain = $res["DomainName"] ?? '';
                 if ($domain) {
-                    $order_id = isset($user_data[$domain]['user_info']['order_id']) ? $user_data[$domain]['user_info']['order_id'] : 0;
+                    $order_id = $user_data[$domain]['user_info']['order_id'] ?? 0;
                     if ($res["Status"] == "Active")
                         $result['data'][] = [
                             'domain'        => $domain,
@@ -1692,8 +1692,8 @@ class DomainNameAPI {
                 "dns_manage"       => true,
                 "whois_manage"     => true,
                 "transferlock"     => $info["transferlock"],
-                "cns_list"         => isset($info["cns"]) ? $info["cns"] : [],
-                "whois"            => isset($info["whois"]) ? $info["whois"] : [],
+                "cns_list"         => $info["cns"] ?? [],
+                "whois"            => $info["whois"] ?? [],
             ];
 
             if (isset($info["whois_privacy"]) && $info["whois_privacy"]) {
@@ -1849,7 +1849,7 @@ class DomainNameAPI {
 
                 unset($domainOptions["sync_fail_count"], $domainOptions["sync_last_error"]);
             } else {
-                $domainOptions["sync_fail_count"] = (int)(isset($domainOptions["sync_fail_count"]) ? $domainOptions["sync_fail_count"] : 0) + 1;
+                $domainOptions["sync_fail_count"] = (int)($domainOptions["sync_fail_count"] ?? 0) + 1;
                 $domainOptions["sync_last_error"] = $this->error ?: 'Unknown error';
             }
 
@@ -2056,9 +2056,9 @@ class DomainNameAPI {
             }
 
             $result[$row["tld"]] = [
-                'register' => number_format((isset($row["pricing"]["registration"][1]) ? $row["pricing"]["registration"][1] : 0), 2, '.', ''),
-                'transfer' => number_format((isset($row["pricing"]["transfer"][1]) ? $row["pricing"]["transfer"][1] : 0), 2, '.', ''),
-                'renewal'  => number_format((isset($row["pricing"]["renew"][1]) ? $row["pricing"]["renew"][1] : 0), 2, '.', ''),
+                'register' => number_format(($row["pricing"]["registration"][1] ?? 0), 2, '.', ''),
+                'transfer' => number_format(($row["pricing"]["transfer"][1] ?? 0), 2, '.', ''),
+                'renewal'  => number_format(($row["pricing"]["renew"][1] ?? 0), 2, '.', ''),
             ];
         }
 
@@ -2235,9 +2235,9 @@ class DomainNameAPI {
             }
 
             $api_cost_prices = [
-                'register' => number_format((isset($row["pricing"]["registration"][1]) ? $row["pricing"]["registration"][1] : 0), 2, '.', ''),
-                'transfer' => number_format((isset($row["pricing"]["transfer"][1]) ? $row["pricing"]["transfer"][1] : 0), 2, '.', ''),
-                'renewal'  => number_format((isset($row["pricing"]["renew"][1]) ? $row["pricing"]["renew"][1] : 0), 2, '.', ''),
+                'register' => number_format(($row["pricing"]["registration"][1] ?? 0), 2, '.', ''),
+                'transfer' => number_format(($row["pricing"]["transfer"][1] ?? 0), 2, '.', ''),
+                'renewal'  => number_format(($row["pricing"]["renew"][1] ?? 0), 2, '.', ''),
             ];
 
             $paperwork     = $row["IsDocumentRequired"] ? 1 : 0;
@@ -2253,9 +2253,9 @@ class DomainNameAPI {
 
             // Resolve the real source currency id for each price type. The fallback only
             // concerns prices of 0, which may come without a currency.
-            $reg_src_cid = isset($currencyCidByCode[strtoupper(isset($row["currencies"]["registration"]) ? $row["currencies"]["registration"] : '')]) ? $currencyCidByCode[strtoupper(isset($row["currencies"]["registration"]) ? $row["currencies"]["registration"] : '')] : $cost_cid;
-            $ren_src_cid = isset($currencyCidByCode[strtoupper(isset($row["currencies"]["renew"]) ? $row["currencies"]["renew"] : '')]) ? $currencyCidByCode[strtoupper(isset($row["currencies"]["renew"]) ? $row["currencies"]["renew"] : '')] : $cost_cid;
-            $tra_src_cid = isset($currencyCidByCode[strtoupper(isset($row["currencies"]["transfer"]) ? $row["currencies"]["transfer"] : '')]) ? $currencyCidByCode[strtoupper(isset($row["currencies"]["transfer"]) ? $row["currencies"]["transfer"] : '')] : $cost_cid;
+            $reg_src_cid = $currencyCidByCode[strtoupper($row["currencies"]["registration"] ?? '')] ?? $cost_cid;
+            $ren_src_cid = $currencyCidByCode[strtoupper($row["currencies"]["renew"] ?? '')] ?? $cost_cid;
+            $tra_src_cid = $currencyCidByCode[strtoupper($row["currencies"]["transfer"] ?? '')] ?? $cost_cid;
 
             $check = Models::$init->db->select()
                                       ->from("tldlist")

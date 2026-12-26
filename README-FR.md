@@ -23,7 +23,7 @@ Ce module est une intégration de 'domainnameapi.com' pour WiseCP.
 ## Prérequis
 
 - WiseCP version 3 ou supérieure est requise.
-- PHP version 5.6 ou supérieure est requise.
+- PHP version 7.4 ou supérieure est requise.
 
 ## Installation
 
