@@ -7,7 +7,7 @@ use DomainNameApi\DomainNameAPI_PHPLibrary;
  * @package    coremio/modules/Registrars/DomainNameAPI
 
 
- * @version    4.0.12
+ * @version    4.0.15
  * @since      File available since Release 7.0.0
  * @license    MIT License https://opensource.org/licenses/MIT
  * @link       https://visecp.com/
@@ -18,7 +18,7 @@ use DomainNameApi\DomainNameAPI_PHPLibrary;
 class DomainNameAPI {
 
 
-    public $version = "4.0.12";
+    public $version = "4.0.15";
 
 
     /** @var bool|DomainNameAPI_PHPLibrary  */
@@ -394,7 +394,7 @@ class DomainNameAPI {
             'start_at' => date('Y-m-d H:i:s'),
         ], []);
 
-        $response = $this->api->RegisterWithContactInfo($domain, $year, $whois, $dns, false, $wprivacy, $additional);
+        $response = $this->api->RegisterWithContactInfo($domain, $year, $whois, $dns, false, $wprivacy, $additional, $this->trusteeRequired($domain));
 
         Modules::save_log(self::LOGGING_CONFIG_NAME, __CLASS__, "Register", [
             'domain'    => $domain,
@@ -499,7 +499,7 @@ class DomainNameAPI {
     public function transfer($domain = '', $sld = '', $tld = '', $year = 1, $dns = [], $whois = [], $wprivacy = false, $tcode = '') {
         $this->set_credentials();
 
-        $response = $this->api->Transfer($domain, $tcode, $year);
+        $response = $this->api->Transfer($domain, $tcode, $year, [], $this->trusteeRequired($domain));
 
         Modules::save_log(self::LOGGING_CONFIG_NAME, __CLASS__, ucfirst(__FUNCTION__), [
             'domain'    => $domain,
@@ -1889,6 +1889,122 @@ class DomainNameAPI {
         return $stmt->build() ? $stmt->getAssoc() : false;
     }
 
+    /**
+     * Whether the TLD can only be sold with the trustee service (currently .ru and .su). The API
+     * refuses a registration or transfer on these TLDs without it, and refuses a transfer with it
+     * on any other. When the TLD list cannot be read, false is returned and the API decides.
+     */
+    private function trusteeRequired($domain)
+    {
+        // Everything after the first dot: example.com.ru is not a .ru domain.
+        $tld      = strtolower(trim((string) strstr($domain, '.'), ' .'));
+        $response = $this->rememberCache(self::CACHE_KEY_TLD_LIST, function () {
+            return $this->api->GetTldList(999);
+        }, 180);
+
+        // Do not serve a transient failure from the cache.
+        if ((isset($response['result']) ? $response['result'] : '') != 'OK') {
+            $this->invalidateCache(self::CACHE_KEY_TLD_LIST);
+        }
+
+        foreach (isset($response['data']) ? $response['data'] : [] as $row) {
+            if (!empty($row['trusteerequired']) && strtolower(trim($row['tld'], ' .')) === $tld) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Adds the trustee fee to the registration, renewal and transfer prices of a TLD that can
+     * only be sold with the trustee service (currently .ru and .su). The API charges the fee on
+     * top of those prices, and WISECP has no separate price for it. Any other TLD, including
+     * those where the service is optional, comes back unchanged.
+     *
+     * Returns null when the fee is missing or in another currency than the price: importing the
+     * price without it would sell the domain at a loss.
+     */
+    private function withTrusteeFee($row)
+    {
+        if (empty($row['trusteerequired'])) {
+            return $row;
+        }
+
+        $fees = isset($row['pricing']['trustee']) ? $row['pricing']['trustee'] : [];
+        if (!$fees) {
+            return null;
+        }
+
+        foreach (['registration', 'renew', 'transfer'] as $type) {
+            foreach (isset($row['pricing'][$type]) ? $row['pricing'][$type] : [] as $period => $price) {
+                if ($price <= 0) {
+                    continue; // a price of 0 means the operation is not sold
+                }
+                if ((isset($row['currencies'][$type]) ? $row['currencies'][$type] : '') !== (isset($row['currencies']['trustee']) ? $row['currencies']['trustee'] : '')) {
+                    return null;
+                }
+
+                // For a term that is not listed the API multiplies the shortest term's fee.
+                // The list is sorted by term, so that is the first one.
+                $fee = isset($fees[$period]) ? $fees[$period] : reset($fees) * $period;
+
+                $row['pricing'][$type][$period] = number_format($price + $fee, 4, '.', '');
+            }
+        }
+
+        return $row;
+    }
+
+    /**
+     * The ids of the currencies active in WISECP, and of the given one, by currency code.
+     */
+    private function currencyIds($cid)
+    {
+        $cid_by_code = [];
+        foreach (Money::getCurrencies($cid) as $currency) {
+            if (isset($currency['code'])) {
+                $cid_by_code[strtoupper($currency['code'])] = (int) $currency['id'];
+            }
+        }
+
+        return $cid_by_code;
+    }
+
+    /**
+     * Converts the registration, renewal and transfer prices of a TLD to the given WISECP
+     * currency. The API converts the list to USD, but a price it has no exchange rate for comes
+     * back in its own currency, e.g. TRY for the .tr family.
+     *
+     * Returns null when the currency of a price is not active in WISECP: there is no rate to
+     * convert it with, and importing the amount as it is would set a wrong cost.
+     */
+    private function withPricesIn($row, $target_cid, $cid_by_code)
+    {
+        foreach (['registration', 'renew', 'transfer'] as $type) {
+            if (empty($row['pricing'][$type])) {
+                continue;
+            }
+
+            $code       = isset($row['currencies'][$type]) ? strtoupper($row['currencies'][$type]) : '';
+            $source_cid = isset($cid_by_code[$code]) ? $cid_by_code[$code] : null;
+
+            foreach ($row['pricing'][$type] as $period => $price) {
+                if ($price <= 0) {
+                    continue; // a price of 0 means the operation is not sold
+                }
+                if ($source_cid === null) {
+                    return null;
+                }
+                if ($source_cid !== (int) $target_cid) {
+                    $row['pricing'][$type][$period] = Money::exChange($price, $source_cid, $target_cid);
+                }
+            }
+        }
+
+        return $row;
+    }
+
     public function cost_prices($type = 'domain')
     {
         $this->set_credentials();
@@ -1907,6 +2023,12 @@ class DomainNameAPI {
             return false;
         }
 
+        Helper::Load(["Money"]);
+
+        // WISECP reads these amounts in the cost currency of the module settings.
+        $cost_cid    = isset($this->config["settings"]["cost-currency"]) ? $this->config["settings"]["cost-currency"] : 4;
+        $cid_by_code = $this->currencyIds($cost_cid);
+
         $result = [];
 
         $excluded_tlds = $config['settings']['exclude'] ? explode(',', $config['settings']['exclude']) : [];
@@ -1920,6 +2042,16 @@ class DomainNameAPI {
             }
 
             if (!isset($row["pricing"]["registration"][1])) {
+                continue;
+            }
+
+            $row = $this->withTrusteeFee($row);
+            if ($row === null) {
+                continue;
+            }
+
+            $row = $this->withPricesIn($row, $cost_cid, $cid_by_code);
+            if ($row === null) {
                 continue;
             }
 
@@ -1953,6 +2085,7 @@ class DomainNameAPI {
         ]);
 
         $cost_cid    =  4;
+        $cid_by_code = $this->currencyIds($cost_cid);
         $profit_rate = Config::get("options/domain-profit-rate");
         $excluded_tlds = $config['settings']['exclude'] ? explode(',',$config['settings']['exclude']) : [];
 
@@ -1965,6 +2098,12 @@ class DomainNameAPI {
             if ($row["status"] != "Active")
                 continue;
             if (!isset($row["pricing"]["registration"][1]))
+                continue;
+            $row = $this->withTrusteeFee($row);
+            if ($row === null)
+                continue;
+            $row = $this->withPricesIn($row, $cost_cid, $cid_by_code);
+            if ($row === null)
                 continue;
             $name = Utility::strtolower(trim($row["tld"]));
 
@@ -2083,6 +2222,11 @@ class DomainNameAPI {
                 continue;
             }
 
+            $row = $this->withTrusteeFee($row);
+            if ($row === null) {
+                continue;
+            }
+
             $name = Utility::strtolower(trim($row["tld"]));
 
             $maxPeriod = $row['maxperiod'];
@@ -2102,8 +2246,13 @@ class DomainNameAPI {
             $whois_privacy = 1;
             $module        = "DomainNameAPI";
 
-            // Resolve the real source currency id for each price type; fall back
-            // to the configured cost-currency when the code is missing/unconfigured.
+            // A price in a currency that is not active in WISECP cannot be converted.
+            if ($this->withPricesIn($row, $cost_cid, $currencyCidByCode) === null) {
+                continue;
+            }
+
+            // Resolve the real source currency id for each price type. The fallback only
+            // concerns prices of 0, which may come without a currency.
             $reg_src_cid = $currencyCidByCode[strtoupper($row["currencies"]["registration"] ?? '')] ?? $cost_cid;
             $ren_src_cid = $currencyCidByCode[strtoupper($row["currencies"]["renew"] ?? '')] ?? $cost_cid;
             $tra_src_cid = $currencyCidByCode[strtoupper($row["currencies"]["transfer"] ?? '')] ?? $cost_cid;

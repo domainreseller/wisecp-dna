@@ -56,6 +56,7 @@ Bu modül, WiseCP için geliştirilmiş bir 'domainnameapi.com' entegrasyonudur.
 
 1. "Uzantıları İçeri Aktar" sekmesine tıklayarak alan adı uzantılarını içeri aktarın.
 2. Tüm uzantılar başarıyla içeri aktarılacaktır.
+3. Vekillik (trustee) hizmetinin zorunlu olduğu uzantılarda (şu anda .ru ve .su) aktarılan kayıt, yenileme ve transfer fiyatına vekillik ücreti dahildir; modül her kayıt ve transferde bu hizmeti ister. Hizmetin isteğe bağlı olduğu uzantıların fiyatı değişmez.
 
 ## Alan Adlarını İçeri Aktarma
 

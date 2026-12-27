@@ -54,6 +54,7 @@ Place the "coremio" folder from the downloaded folder into the folder where WISE
 
 1. Click on the "Import TLDs" tab to import the domain name extensions.
 2. All the extensions will be imported successfully.
+3. Where the trustee service is mandatory (currently .ru and .su), the imported registration, renewal and transfer prices include the trustee fee, and the module orders the service with every registration and transfer. Prices of TLDs where the service is optional do not change.
 
 ## Importing Domain Names
 
